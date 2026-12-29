@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="manifest" href="manifest.json" />
+  <title>CrediControl</title>
+  <style>
+    :root {
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --text: #102a27;
+      --muted: #526865;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --danger: #b91c1c;
+      --border: #d8e2e0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .app {
+      max-width: 640px;
+      margin: 0 auto;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 18px;
+      border-radius: 14px;
+      margin-bottom: 14px;
+    }
+    header h1 { margin: 0 0 4px; font-size: 1.4rem; }
+    header p { margin: 0; opacity: 0.9; font-size: 0.92rem; }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .label { font-size: 0.8rem; color: var(--muted); }
+    .value { font-size: 1.35rem; font-weight: 700; margin-top: 4px; }
+    form {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 1rem;
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--primary-dark); }
+    .list { display: grid; gap: 10px; }
+    .item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .item small { color: var(--muted); display: block; }
+    .amount-credit { color: var(--danger); font-weight: 700; }
+    .amount-payment { color: var(--primary); font-weight: 700; }
+    .actions { display: flex; gap: 6px; }
+    .btn-small {
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      width: auto;
+      background: #e6efed;
+      color: var(--text);
+    }
+    .btn-delete { background: #fee2e2; color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>CrediControl</h1>
+      <p>Control rápido de créditos y abonos</p>
+    </header>
+
+    <section class="summary">
+      <div class="card">
+        <div class="label">Total prestado / fiado</div>
+        <div class="value" id="totalCredit">$0.00</div>
+      </div>
+      <div class="card">
+        <div class="label">Saldo pendiente</div>
+        <div class="value" id="balance">$0.00</div>
+      </div>
+    </section>
+
+    <form class="card" id="entryForm">
+      <input type="text" id="clientName" placeholder="Nombre del cliente" required />
+      <input type="number" id="amount" step="0.01" min="0.01" placeholder="Monto" required />
+      <select id="type">
+        <option value="credit">Crédito / Fiado</option>
+        <option value="payment">Abono / Pago</option>
+      </select>
+      <button type="submit">Guardar movimiento</button>
+    </form>
+
+    <section class="list" id="entriesList"></section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'credicontrol_entries_v1';
+    const form = document.getElementById('entryForm');
+    const listEl = document.getElementById('entriesList');
+    const totalCreditEl = document.getElementById('totalCredit');
+    const balanceEl = document.getElementById('balance');
+
+    function loadEntries() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveEntries(entries) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    function formatMoney(value) {
+      return new Intl.NumberFormat('es-ES', {
+        style: 'currency',
+        currency: 'USD'
+      }).format(value);
+    }
+
+    function render() {
+      const entries = loadEntries();
+      let credits = 0;
+      let payments = 0;
+
+      entries.forEach((item) => {
+        if (item.type === 'credit') credits += item.amount;
+        else payments += item.amount;
+      });
+
+      totalCreditEl.textContent = formatMoney(credits);
+      balanceEl.textContent = formatMoney(Math.max(credits - payments, 0));
+
+      if (!entries.length) {
+        listEl.innerHTML = '<div class="card">Sin movimientos registrados todavía.</div>';
+        return;
+      }
+
+      listEl.innerHTML = entries
+        .map((item) => `
+          <div class="item">
+            <div>
+              <strong>${escapeHtml(item.client)}</strong>
+              <small>${item.type === 'credit' ? 'Crédito' : 'Abono'} · ${item.date}</small>
+            </div>
+            <div class="actions">
+              <span class="${item.type === 'credit' ? 'amount-credit' : 'amount-payment'}">
+                ${item.type === 'credit' ? '+' : '-'}${formatMoney(item.amount)}
+              </span>
+              <button class="btn-small btn-delete" onclick="deleteEntry('${item.id}')">Borrar</button>
+            </div>
+          </div>
+        `)
+        .join('');
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    window.deleteEntry = function(id) {
+      const entries = loadEntries().filter((item) => item.id !== id);
+      saveEntries(entries);
+      render();
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const client = document.getElementById('clientName').value.trim();
+      const amount = parseFloat(document.getElementById('amount').value);
+      const type = document.getElementById('type').value;
+
+      if (!client || Number.isNaN(amount) || amount <= 0) return;
+
+      const entries = loadEntries();
+      entries.unshift({
+        id: String(Date.now()),
+        client,
+        amount,
+        type,
+        date: new Date().toLocaleDateString('es-ES')
+      });
+
+      saveEntries(entries);
+      form.reset();
+      render();
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>
