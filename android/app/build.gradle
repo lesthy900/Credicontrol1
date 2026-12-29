@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.credicontrol.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.credicontrol.app"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+}
